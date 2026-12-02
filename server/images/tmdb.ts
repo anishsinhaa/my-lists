@@ -75,6 +75,7 @@ async function search(kind: 'movie' | 'tv', query: PosterLookup, signal?: AbortS
   }
   if (chosen === null) return null
   const match: PosterMatch = { sourceId: String(chosen.item.id), confidence: chosen.confidence }
+  if (typeof chosen.item.year === 'number') match.year = chosen.item.year
   const url = posterUrl(chosen.item.posterPath)
   if (wants(query, 'poster') && url !== undefined) match.poster = url
   const wantsRating = wants(query, 'imdbRating')

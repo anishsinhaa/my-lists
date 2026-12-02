@@ -32,6 +32,9 @@ export const LIST_KIND: Record<ListId, MediaKind> = {
   curious: 'other',
 }
 
+export const MAIN_TAB_IDS = ['movies', 'series', 'anime', 'games', 'books'] as const
+export type MainTabId = (typeof MAIN_TAB_IDS)[number]
+
 export const POSTER_LISTS: readonly ListId[] = ['movies', 'series', 'anime', 'games', 'books']
 
 export const PICKS_TARGET: Record<PicksId, ListId> = {

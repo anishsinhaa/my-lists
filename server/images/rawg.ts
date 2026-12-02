@@ -24,7 +24,7 @@ export const rawg: PosterProvider = {
     const chosen = bestMatch({ ...query, title }, candidates) ?? (query.year === null ? null : bestMatch({ ...query, title, year: null }, candidates))
     if (chosen === null) return null
     const row = chosen.item.row
-    const match = { sourceId: String(row.id ?? chosen.item.title), confidence: chosen.confidence }
+    const match = { sourceId: String(row.id ?? chosen.item.title), confidence: chosen.confidence, ...(typeof chosen.item.year === 'number' ? { year: chosen.item.year } : {}) }
     if (wants(query, 'poster') && typeof row.background_image === 'string') Object.assign(match, { poster: row.background_image })
     if (wants(query, 'imdbRating')) {
       const metacritic = typeof row.metacritic === 'number' ? rating(row.metacritic / 10) : undefined

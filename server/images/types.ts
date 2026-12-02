@@ -15,6 +15,7 @@ export interface PosterMatch {
   creator?: string
   franchise?: string
   imdbRating?: number
+  year?: number
   sourceId: string
   confidence: number
 }

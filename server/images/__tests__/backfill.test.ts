@@ -31,6 +31,9 @@ function memory(rows: unknown[][]): SheetsClient & { rows: unknown[][] } {
       const range = ranges[0] ?? ''
       return [{ range, values: range.includes("'Movies'") ? rows : [['Title', 'Year', 'Poster', 'IMDb Rating']] }]
     },
+    async appendValues() {
+      return undefined
+    },
     async batchUpdateValues(updates) {
       for (const update of updates) {
         const cell = /!([A-Z]+)(\d+)$/.exec(update.range)

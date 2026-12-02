@@ -27,6 +27,9 @@ function client(rows: unknown[][]): SheetsClient & { rows: unknown[][] } {
     async batchGetValues() {
       return [{ range: "'Movies'!A1:Z3000", values: rows }]
     },
+    async appendValues() {
+      return undefined
+    },
     async batchUpdateValues(updates) {
       for (const update of updates) {
         const cell = /!([A-Z]+)(\d+)$/.exec(update.range)

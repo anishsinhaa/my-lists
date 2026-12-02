@@ -1,5 +1,5 @@
-import type { ListId, PicksId, TabId } from './lists.ts'
-import type { EnrichField } from './media.ts'
+import type { ListId, MainTabId, PicksId, TabId } from './lists.ts'
+import type { EnrichField, MediaItem } from './media.ts'
 
 export type ApiErrorCode =
   | 'unauthorized'
@@ -67,4 +67,52 @@ export interface PickStatusRequest {
 export interface PickStatusResult {
   outcome: 'written' | 'not_found' | 'conflict' | 'ambiguous' | 'error'
   currentValue?: string
+}
+
+export interface DraftItemRequest {
+  query: string
+  tab?: MainTabId
+  status?: string
+}
+
+export interface ItemDraft {
+  tab: MainTabId
+  title: string
+  year: number | null
+  genre: string
+  creator: string
+  franchise: string
+  platform: string
+  description: string
+  poster: string | null
+  imdbRating: number | null
+  status: string
+}
+
+export interface DraftItemResult {
+  draft: ItemDraft
+  alreadyInList: boolean
+  warning?: string
+}
+
+export interface CreateItemRequest {
+  tab: MainTabId
+  title: string
+  year?: number | null
+  genre?: string
+  status: string
+  myRating?: number | null
+  description: string
+  notes?: string
+  poster?: string | null
+  creator?: string | null
+  franchise?: string | null
+  imdbRating?: number | null
+  platform?: string | null
+  favourite?: boolean
+  force?: boolean
+}
+
+export interface CreateItemResult {
+  item: MediaItem
 }

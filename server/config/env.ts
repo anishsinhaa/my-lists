@@ -20,9 +20,12 @@ const schema = z.object({
   IGDB_CLIENT_SECRET: z.string().default(''),
   FEATURE_PICKS: z.string().default('true'),
   VITE_FEATURE_PICKS: z.string().default('true'),
-  FEATURE_ADD: z.string().default('false'),
+  FEATURE_ADD: z.string().default('true'),
   GEMINI_API_KEY: z.string().default(''),
-  GEMINI_MODEL: z.string().default(''),
+  GEMINI_MODEL: z.string().default('gemini-2.5-flash').transform((value) => {
+    const trimmed = value.trim()
+    return trimmed.length === 0 ? 'gemini-2.5-flash' : trimmed
+  }),
   API_DEV_PORT: z.coerce.number().int().positive().default(3001),
 })
 

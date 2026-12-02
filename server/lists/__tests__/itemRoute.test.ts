@@ -11,6 +11,9 @@ vi.mock('../../sheets/client.js', () => ({
     async batchGetValues() {
       return [{ range: "'Movies'!A1:Z3000", values: state.rows.map((row) => [...row]) }]
     },
+    async appendValues() {
+      return undefined
+    },
     async batchUpdateValues(updates: Array<{ range: string; value: string | number }>) {
       for (const update of updates) {
         const cell = /!([A-Z]+)(\d+)$/.exec(update.range)

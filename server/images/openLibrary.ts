@@ -89,7 +89,7 @@ export const openLibrary: PosterProvider = {
       }
     }
     const authors = Array.isArray(chosen.item.row.author_name) ? chosen.item.row.author_name : []
-    const match = { sourceId: chosen.item.title, confidence: chosen.confidence }
+    const match = { sourceId: chosen.item.title, confidence: chosen.confidence, ...(typeof chosen.item.year === 'number' ? { year: chosen.item.year } : {}) }
     if (poster !== undefined) Object.assign(match, { poster })
     if (wants(query, 'creator') && typeof authors[0] === 'string') Object.assign(match, { creator: authors[0] })
     const row = chosen.item.row

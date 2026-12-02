@@ -10,6 +10,9 @@ function client(rows: unknown[][]): SheetsClient & { rows: unknown[][]; calls: n
       data.calls += 1
       return [{ range: "'Movies picks'!A1:Z3000", values: rows }]
     },
+    async appendValues() {
+      return undefined
+    },
     async batchUpdateValues(updates) {
       data.calls += 1
       for (const update of updates) {

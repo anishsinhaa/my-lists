@@ -4,6 +4,7 @@ import type { Env } from '../config/env.js'
 export interface SheetsClient {
   batchGetValues(ranges: string[]): Promise<Array<{ range: string; values: unknown[][] }>>
   batchUpdateValues(updates: Array<{ range: string; value: string | number }>): Promise<void>
+  appendValues(range: string, values: (string | number)[][]): Promise<void>
 }
 
 function sleep(ms: number): Promise<void> {
@@ -60,6 +61,15 @@ export function createSheetsClient(env: Env): SheetsClient {
         }))
         if (index + size < updates.length) await sleep(400)
       }
+    },
+    async appendValues(range, values) {
+      await withRetry(() => api.spreadsheets.values.append({
+        spreadsheetId: env.GOOGLE_SHEET_ID,
+        range,
+        valueInputOption: 'USER_ENTERED',
+        insertDataOption: 'INSERT_ROWS',
+        requestBody: { values },
+      }))
     },
   }
 }

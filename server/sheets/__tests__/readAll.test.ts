@@ -15,6 +15,9 @@ function clientReturning(present: string[]): SheetsClient {
     async batchUpdateValues() {
       throw new Error('read path must not write')
     },
+    async appendValues() {
+      throw new Error('read path must not write')
+    },
   }
 }
 
@@ -29,6 +32,7 @@ describe('readAll', () => {
         return client.batchGetValues(ranges)
       },
       batchUpdateValues: () => Promise.resolve(),
+      appendValues: () => Promise.resolve(),
     }
     const payload = await readAll(wrapped)
     expect(calls).toBe(1)
@@ -46,6 +50,7 @@ describe('readAll', () => {
         return client.batchGetValues(requested)
       },
       batchUpdateValues: () => Promise.resolve(),
+      appendValues: () => Promise.resolve(),
     }
     const payload = await readAll(wrapped, { skipPicks: ['games-picks'] })
     expect(ranges[0]?.some((range) => range.includes('Games picks'))).toBe(false)

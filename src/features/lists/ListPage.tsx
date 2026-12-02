@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
+import { useCanEdit } from '@/features/auth/AuthContext'
+import { AddItemModal } from '@/features/add/AddItemModal'
 import { ErrorState } from '@/components/common/ErrorState'
 import { PosterSkeletons } from '@/components/common/PosterSkeletons'
 import { NotFoundPage } from '@/features/errors/NotFoundPage'
 import { useLists } from '@/features/data/useLists'
-import { LIST_IDS, type ListId } from '@/types/lists'
+import { LIST_IDS, type MainTabId } from '@/types/lists'
 import { usePosterFill } from '@/features/posters/usePosterFill'
 import { useListViewPrefs } from './useListViewPrefs'
 import { ListHeader } from './ListHeader'
@@ -20,10 +22,12 @@ export function ListPage() {
   return <MainList listId={listId} />
 }
 
-function MainList({ listId }: { listId: ListId }) {
+function MainList({ listId }: { listId: MainTabId }) {
   const { data, isLoading, error, refetch } = useLists()
+  const canEdit = useCanEdit()
   const enrich = usePosterFill(listId)
   const [tonight, setTonight] = useState(false)
+  const [adding, setAdding] = useState(false)
   const [params, setParams] = useSearchParams()
   const ready = data !== undefined && !isLoading
   const { query, commit } = useListViewPrefs(listId, data?.lists[listId] ?? [], ready)
@@ -43,10 +47,14 @@ function MainList({ listId }: { listId: ListId }) {
     <main className="edge w-full space-y-4 overflow-x-clip py-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">{listId === 'series' ? null : <ListHeader enriching={enriching} listId={listId} poster={poster} />}</div>
-        <TonightButton onClick={() => setTonight(true)} />
+        <div className="flex shrink-0 items-center gap-2">
+          {canEdit ? <button type="button" className="inline-flex min-h-11 items-center rounded-md border border-(--brass)/40 px-3 text-sm" onClick={() => setAdding(true)}>+ Add</button> : null}
+          <TonightButton onClick={() => setTonight(true)} />
+        </div>
       </div>
       <CategoryView enriching={enriching} items={items} listId={listId} openItemId={openItemId} query={query} onChange={commit} onItemClose={closeItem} />
       {tonight && data !== undefined ? <TonightModal lists={data.lists} preset={listId} onClose={() => setTonight(false)} /> : null}
+      {adding ? <AddItemModal listId={listId} onClose={() => setAdding(false)} /> : null}
     </main>
   )
 }

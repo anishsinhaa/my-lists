@@ -18,6 +18,7 @@ import { DUR, EASE, fadeIn } from '@/themes/motion'
 import { formatRating } from '@/lib/rating'
 import { LIST_IDS, LIST_KIND } from '@/types/lists'
 import { displayTitle } from '@/lib/displayTitle'
+import { AddItemModal } from '@/features/add/AddItemModal'
 import { WallBoard } from './WallBoard'
 import { GlobalSearch } from './GlobalSearch'
 import { TonightModal } from './TonightModal'
@@ -37,6 +38,7 @@ export function HomePage() {
   const picks = usePicksVisibility()
   const { data, isLoading, error, refetch } = useLists()
   const [tonight, setTonight] = useState(false)
+  const [adding, setAdding] = useState(false)
   const [choice, setChoice] = useState<TonightChoice | null>(null)
   const tiles = useMemo(() => (data === undefined ? [] : wallTiles(data)), [data])
   const pool = useMemo(() => (data === undefined ? [] : tonightMatches(data.lists, choice ?? readTonight(data.lists))), [choice, data])
@@ -68,25 +70,32 @@ export function HomePage() {
             <Button size="lg" onClick={() => void navigate('/lists')}>Open my lists</Button>
             <Button size="lg" variant="ghost" className="text-[#f4ead8]" disabled={archiveSize === 0} onClick={() => setTonight(true)}>Pick for tonight</Button>
             {canEdit && picks.any ? <Button size="lg" variant="ghost" className="text-[#f4ead8]" onClick={() => void navigate('/picks')}>Picks</Button> : null}
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span
-                    tabIndex={0}
-                    className="inline-flex cursor-not-allowed rounded-full focus-visible:outline-2 focus-visible:outline-(--brass)"
-                    onPointerUp={(event) => {
-                      if (event.pointerType === 'touch') toast.info('Coming soon')
-                    }}
-                  >
-                    <button type="button" disabled aria-disabled="true" title="Coming soon" className="pointer-events-none inline-flex min-h-11 cursor-not-allowed items-center gap-2 rounded-full border border-(--brass) bg-(--surface) px-4 text-sm text-(--ink-muted) opacity-50">
-                      <Plus aria-hidden="true" className="size-4" />
-                      Add
-                    </button>
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent>Coming soon</TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
+            {canEdit ? (
+              <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-full border border-(--brass) bg-(--surface) px-4 text-sm" onClick={() => setAdding(true)}>
+                <Plus aria-hidden="true" className="size-4" />
+                Add
+              </button>
+            ) : (
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span
+                      tabIndex={0}
+                      className="inline-flex cursor-not-allowed rounded-full focus-visible:outline-2 focus-visible:outline-(--brass)"
+                      onPointerUp={(event) => {
+                        if (event.pointerType === 'touch') toast.info('Coming soon')
+                      }}
+                    >
+                      <button type="button" disabled aria-disabled="true" title="Coming soon" className="pointer-events-none inline-flex min-h-11 cursor-not-allowed items-center gap-2 rounded-full border border-(--brass) bg-(--surface) px-4 text-sm text-(--ink-muted) opacity-50">
+                        <Plus aria-hidden="true" className="size-4" />
+                        Add
+                      </button>
+                    </span>
+                  </TooltipTrigger>
+                  <TooltipContent>Coming soon</TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            )}
           </div>
           <GlobalSearch />
         </div>
@@ -103,6 +112,7 @@ export function HomePage() {
         </button>
       </section>
       {tonight ? <TonightModal lists={data.lists} onClose={() => { setChoice(readTonight(data.lists)); setTonight(false) }} /> : null}
+      {adding ? <AddItemModal onClose={() => setAdding(false)} /> : null}
     </main>
   )
 }

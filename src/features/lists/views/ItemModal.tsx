@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronLeft, ChevronRight, Heart, X } from 'lucide-react'
+import { toast } from 'sonner'
 import { PosterImage } from '@/components/common/PosterImage'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { StatusBadge } from '@/design/StatusBadge'
@@ -11,7 +13,10 @@ import { displayTitle } from '@/lib/displayTitle'
 import { externalRatingLabel, formatRating } from '@/lib/rating'
 import { statusLabel } from '@/design/statusConfig'
 import type { ThemeId } from '@/types/theme'
-import { LIST_KIND, type ListId } from '@/types/lists'
+import { deleteItem } from '@/services/sheets/itemApi'
+import { fetchLists } from '@/services/sheets/listsApi'
+import { listsCache } from '@/services/sheets/listsCache'
+import { LIST_KIND, MAIN_TAB_IDS, TAB_NAME, type ListId, type MainTabId } from '@/types/lists'
 import type { MediaItem } from '@/types/media'
 import type { ItemPatch } from '../useSaveItem'
 import { RateDialog } from './RateDialog'
@@ -168,8 +173,17 @@ export function ItemModal({ item, items, listId, onClose, onOpen, onSave, onOpen
   theme?: ThemeId
   readOnly?: boolean
 }) {
+  const queryClient = useQueryClient()
   const [saveState, setSaveState] = useState<{ id: string; phase: 'saving' | 'saved' | 'error' } | null>(null)
   const [rateFor, setRateFor] = useState<string | null>(null)
+  const [confirmRemove, setConfirmRemove] = useState(false)
+  const [removing, setRemoving] = useState(false)
+  const [confirmItemId, setConfirmItemId] = useState(item?.id ?? null)
+  const cancelRemoveRef = useRef<HTMLButtonElement>(null)
+  if ((item?.id ?? null) !== confirmItemId) {
+    setConfirmItemId(item?.id ?? null)
+    setConfirmRemove(false)
+  }
   const wasOpen = useRef(false)
   const pushed = useRef(false)
   const closing = useRef(false)
@@ -230,7 +244,7 @@ export function ItemModal({ item, items, listId, onClose, onOpen, onSave, onOpen
     if (item === null) return undefined
     const onKey = (event: KeyboardEvent) => {
       const target = event.target
-      if (rateFor !== null) return
+      if (rateFor !== null || confirmRemove) return
       if (event.altKey || event.ctrlKey || event.metaKey) return
       if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) return
       if (event.key === 'ArrowLeft' && previous !== undefined) onOpen(previous)
@@ -238,7 +252,7 @@ export function ItemModal({ item, items, listId, onClose, onOpen, onSave, onOpen
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [item, next, onOpen, previous, rateFor])
+  }, [confirmRemove, item, next, onOpen, previous, rateFor])
 
   function dismiss() {
     if (closing.current) return
@@ -252,6 +266,32 @@ export function ItemModal({ item, items, listId, onClose, onOpen, onSave, onOpen
       return
     }
     onClose()
+  }
+
+  function isMainTab(id: ListId): id is MainTabId {
+    return (MAIN_TAB_IDS as readonly string[]).includes(id)
+  }
+
+  async function remove() {
+    if (item === null || readOnly || !isMainTab(listId) || removing) return
+    const title = item.title
+    setRemoving(true)
+    try {
+      await deleteItem({ tab: listId, titleKey: item.titleKey })
+    } catch {
+      setRemoving(false)
+      toast.error("Couldn't remove")
+      return
+    }
+    dismiss()
+    try {
+      const fresh = await fetchLists({ refresh: true })
+      queryClient.setQueryData(['lists'], fresh)
+      listsCache.save(fresh)
+    } catch {
+      // The row is already gone. The next load picks it up.
+    }
+    toast.success(`Removed ${title}`)
   }
 
   function save(patch: ItemPatch) {
@@ -348,6 +388,9 @@ export function ItemModal({ item, items, listId, onClose, onOpen, onSave, onOpen
                 <NotesEditor key={item.id} value={item.notes} onSave={(notes) => save({ notes })} />
               )}
               {readOnly ? <StatusBadge listId={listId} size="lg" status={item.status} /> : <StatusMenu key={`${item.id}-status`} listId={listId} status={item.status} onPick={(status) => save({ status })} />}
+              {readOnly || !isMainTab(listId) ? null : (
+                <button type="button" className="min-h-11 self-start text-sm text-(--ink-muted) hover:text-destructive" onClick={() => setConfirmRemove(true)}>Remove from list</button>
+              )}
             </div>
             </div>
             <div className="flex shrink-0 items-center justify-between gap-2 border-t border-(--border) bg-(--bg) px-3 py-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
@@ -382,6 +425,23 @@ export function ItemModal({ item, items, listId, onClose, onOpen, onSave, onOpen
             onCancel={() => setRateFor(null)}
             onSave={(myRating) => { setRateFor(null); save({ myRating }) }}
           />
+        )}
+        {item === null ? null : (
+          <Dialog open={confirmRemove} onOpenChange={(open) => { if (!open && !removing) setConfirmRemove(false) }}>
+            <DialogContent
+              showCloseButton={false}
+              theme={theme}
+              className="border-(--border) bg-(--bg) text-(--ink)"
+              onOpenAutoFocus={(event) => { event.preventDefault(); cancelRemoveRef.current?.focus() }}
+            >
+              <DialogTitle className="font-(--font-display) text-xl">Remove {item.title}?</DialogTitle>
+              <DialogDescription>This deletes it from your {TAB_NAME[listId]} list in the sheet. This can't be undone.</DialogDescription>
+              <div className="flex flex-wrap justify-end gap-2">
+                <button ref={cancelRemoveRef} type="button" className="inline-flex min-h-11 items-center rounded-md border border-(--border) px-4 text-sm" disabled={removing} onClick={() => setConfirmRemove(false)}>Cancel</button>
+                <button type="button" className="inline-flex min-h-11 items-center rounded-md bg-destructive px-4 text-sm text-white disabled:opacity-50" disabled={removing} onClick={() => void remove()}>Remove</button>
+              </div>
+            </DialogContent>
+          </Dialog>
         )}
       </DialogContent>
     </Dialog>

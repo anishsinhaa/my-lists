@@ -48,6 +48,11 @@ export interface ItemUpdateRequest {
   favourite?: boolean
 }
 
+export interface DeleteItemRequest {
+  tab: MainTabId
+  titleKey: string
+}
+
 export interface ItemUpdateResult {
   outcome: 'written' | 'not_found' | 'ambiguous' | 'invalid'
   updatedAt?: string

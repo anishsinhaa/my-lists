@@ -14,6 +14,9 @@ function memory(rows: unknown[][]) {
     async batchUpdateValues() {
       throw new Error('create must not edit existing cells')
     },
+    async deleteRow() {
+      throw new Error('create must not delete rows')
+    },
     async appendValues(range, values) {
       appended.push({ range, values })
       for (const row of values) data.push([...row])

@@ -15,6 +15,9 @@ vi.mock('../../sheets/client.js', () => ({
     async batchUpdateValues() {
       throw new Error('create must not edit existing cells')
     },
+    async deleteRow() {
+      return undefined
+    },
     async appendValues(_range: string, values: (string | number)[][]) {
       for (const row of values) state.rows.push([...row])
     },

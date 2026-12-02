@@ -134,6 +134,6 @@ describe('mapMainTab', () => {
 describe('SheetsClient surface', () => {
   it('exposes the value methods', () => {
     const client = createSheetsClient({ GOOGLE_SERVICE_ACCOUNT_EMAIL: 'bot@example.com', GOOGLE_PRIVATE_KEY: 'key', GOOGLE_SHEET_ID: 'sheet' } as Env)
-    expect(Object.keys(client).sort()).toEqual(['appendValues', 'batchGetValues', 'batchUpdateValues'])
+    expect(Object.keys(client).sort()).toEqual(['appendValues', 'batchGetValues', 'batchUpdateValues', 'deleteRow'])
   })
 })

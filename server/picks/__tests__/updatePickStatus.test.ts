@@ -13,6 +13,9 @@ function client(rows: unknown[][]): SheetsClient & { rows: unknown[][]; calls: n
     async appendValues() {
       return undefined
     },
+    async deleteRow() {
+      return undefined
+    },
     async batchUpdateValues(updates) {
       data.calls += 1
       for (const update of updates) {

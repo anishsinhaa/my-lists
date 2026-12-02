@@ -1,4 +1,6 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render as renderUi, screen, type RenderResult } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { MediaItem } from '@/types/media'
 import { ItemModal } from '../ItemModal'
@@ -14,6 +16,10 @@ beforeAll(() => {
 })
 
 afterEach(cleanup)
+
+function render(ui: ReactElement): RenderResult {
+  return renderUi(<QueryClientProvider client={new QueryClient()}>{ui}</QueryClientProvider>)
+}
 
 function movie(patch: Partial<MediaItem> = {}): MediaItem {
   return {

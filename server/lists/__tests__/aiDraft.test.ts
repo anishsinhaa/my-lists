@@ -29,6 +29,9 @@ function sheet(titles: string[]): SheetsClient {
     async appendValues() {
       return undefined
     },
+    async deleteRow() {
+      return undefined
+    },
   }
 }
 

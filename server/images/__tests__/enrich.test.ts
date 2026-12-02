@@ -30,6 +30,9 @@ function client(rows: unknown[][]): SheetsClient & { rows: unknown[][] } {
     async appendValues() {
       return undefined
     },
+    async deleteRow() {
+      return undefined
+    },
     async batchUpdateValues(updates) {
       for (const update of updates) {
         const cell = /!([A-Z]+)(\d+)$/.exec(update.range)

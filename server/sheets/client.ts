@@ -5,6 +5,7 @@ export interface SheetsClient {
   batchGetValues(ranges: string[]): Promise<Array<{ range: string; values: unknown[][] }>>
   batchUpdateValues(updates: Array<{ range: string; value: string | number }>): Promise<void>
   appendValues(range: string, values: (string | number)[][]): Promise<void>
+  deleteRow(tab: string, rowIndex: number): Promise<void>
 }
 
 function sleep(ms: number): Promise<void> {
@@ -43,6 +44,20 @@ export function createSheetsClient(env: Env): SheetsClient {
     scopes: ['https://www.googleapis.com/auth/spreadsheets'],
   })
   const api = sheets({ version: 'v4', auth: jwt })
+  const sheetIds = new Map<string, number>()
+  async function sheetIdFor(tab: string): Promise<number> {
+    const cached = sheetIds.get(tab)
+    if (cached !== undefined) return cached
+    const meta = await withRetry(() => api.spreadsheets.get({ spreadsheetId: env.GOOGLE_SHEET_ID, fields: 'sheets.properties(sheetId,title)' }))
+    for (const sheet of meta.data.sheets ?? []) {
+      const title = sheet.properties?.title
+      const id = sheet.properties?.sheetId
+      if (typeof title === 'string' && typeof id === 'number') sheetIds.set(title, id)
+    }
+    const id = sheetIds.get(tab)
+    if (id === undefined) throw new Error('Sheet tab not found')
+    return id
+  }
   return {
     async batchGetValues(ranges) {
       const response = await withRetry(() => api.spreadsheets.values.batchGet({ spreadsheetId: env.GOOGLE_SHEET_ID, ranges, valueRenderOption: 'UNFORMATTED_VALUE', dateTimeRenderOption: 'SERIAL_NUMBER' }))
@@ -69,6 +84,20 @@ export function createSheetsClient(env: Env): SheetsClient {
         valueInputOption: 'USER_ENTERED',
         insertDataOption: 'INSERT_ROWS',
         requestBody: { values },
+      }))
+    },
+    async deleteRow(tab, rowIndex) {
+      if (!Number.isInteger(rowIndex) || rowIndex < 1) throw new Error('Refusing to delete the header row')
+      const sheetId = await sheetIdFor(tab)
+      await withRetry(() => api.spreadsheets.batchUpdate({
+        spreadsheetId: env.GOOGLE_SHEET_ID,
+        requestBody: {
+          requests: [{
+            deleteDimension: {
+              range: { sheetId, dimension: 'ROWS', startIndex: rowIndex, endIndex: rowIndex + 1 },
+            },
+          }],
+        },
       }))
     },
   }

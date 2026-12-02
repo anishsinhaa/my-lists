@@ -231,6 +231,7 @@ export function ItemModal({ item, items, listId, onClose, onOpen, onSave, onOpen
     const onKey = (event: KeyboardEvent) => {
       const target = event.target
       if (rateFor !== null) return
+      if (event.altKey || event.ctrlKey || event.metaKey) return
       if (target instanceof HTMLTextAreaElement || target instanceof HTMLInputElement) return
       if (event.key === 'ArrowLeft' && previous !== undefined) onOpen(previous)
       if (event.key === 'ArrowRight' && next !== undefined) onOpen(next)

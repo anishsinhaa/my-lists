@@ -61,7 +61,7 @@ describe('item details', () => {
     expect(screen.getByRole('button', { name: 'Rate exactly' })).toBeTruthy()
     expect(screen.queryByRole('button', { name: 'Clear' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Edit rating' })).toBeNull()
-    expect(screen.getByText('1 of 2')).toBeTruthy()
+    expect(screen.getByText('1 / 2')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: /Next/ }))
     expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ title: 'Heat' }))
   })

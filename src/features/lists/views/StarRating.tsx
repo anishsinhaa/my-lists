@@ -46,8 +46,8 @@ export function StarRating({ value, onChange, readOnly = false }: { value: numbe
               <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
                 <Face fill={fill} pop={burst !== null && Math.abs(burst - star) < 1 && fill > 0} />
               </span>
-              <button type="button" aria-label={`Rate ${star - 0.5}`} className="absolute inset-y-0 left-0 w-1/2" onPointerEnter={() => setHover(star - 0.5)} onClick={() => choose(star - 0.5)} />
-              <button type="button" aria-label={`Rate ${star}`} className="absolute inset-y-0 right-0 w-1/2" onPointerEnter={() => setHover(star)} onClick={() => choose(star)} />
+              <button type="button" aria-label={`Rate ${star - 0.5}`} className="absolute inset-y-0 left-0 w-1/2 outline-none focus:outline-none focus-visible:outline-2 focus-visible:outline-(--accent)" onPointerEnter={() => setHover(star - 0.5)} onClick={() => choose(star - 0.5)} />
+              <button type="button" aria-label={`Rate ${star}`} className="absolute inset-y-0 right-0 w-1/2 outline-none focus:outline-none focus-visible:outline-2 focus-visible:outline-(--accent)" onPointerEnter={() => setHover(star)} onClick={() => choose(star)} />
             </span>
           )
         })}

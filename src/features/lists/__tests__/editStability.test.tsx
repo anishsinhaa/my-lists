@@ -97,7 +97,8 @@ describe('a rating edit stays put', () => {
     fireEvent.click(screen.getByRole('button', { name: /Beta/ }))
     expect(screen.getByRole('heading', { name: 'Beta' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Rate 10' }))
-    expect(screen.getByText('Saved')).toBeTruthy()
+    expect(screen.getByText('Saving…')).toBeTruthy()
+    await waitFor(() => expect(screen.getByText('Saved')).toBeTruthy())
     expect(screen.getByRole('heading', { name: 'Beta' })).toBeTruthy()
     await waitFor(() => {
       const movies = (client.getQueryData(['lists']) as ListsPayload).lists.movies

@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronLeft, ChevronRight, Heart } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Heart, X } from 'lucide-react'
 import { PosterImage } from '@/components/common/PosterImage'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { StatusBadge } from '@/design/StatusBadge'
 import { StatusGlyph } from '@/design/icons'
 import { STATUS_TABLE } from '@/design/statusConfig'
@@ -147,7 +147,7 @@ function StatusMenu({ listId, status, onPick }: { listId: ListId; status: string
           })}
         </div>
       ) : null}
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center gap-3">
         <StatusBadge listId={listId} size="lg" status={status} />
         {options.length === 0 ? null : (
           <button type="button" aria-expanded={open} className="min-h-11 shrink-0 px-1 text-sm text-(--ink-muted) underline-offset-2 hover:underline" onClick={() => setOpen((value) => !value)}>Change status</button>
@@ -168,17 +168,63 @@ export function ItemModal({ item, items, listId, onClose, onOpen, onSave, onOpen
   theme?: ThemeId
   readOnly?: boolean
 }) {
-  const [savedId, setSavedId] = useState<string | null>(null)
+  const [saveState, setSaveState] = useState<{ id: string; phase: 'saving' | 'saved' | 'error' } | null>(null)
   const [rateFor, setRateFor] = useState<string | null>(null)
+  const wasOpen = useRef(false)
+  const pushed = useRef(false)
+  const closing = useRef(false)
+  const locationRef = useRef('')
   const index = item === null ? -1 : items.findIndex((entry) => entry.id === item.id)
   const previous = index > 0 ? items[index - 1] : undefined
   const next = index >= 0 && index < items.length - 1 ? items[index + 1] : undefined
 
   useEffect(() => {
-    if (savedId === null) return undefined
-    const timer = window.setTimeout(() => setSavedId(null), 1600)
+    locationRef.current = `${window.location.pathname}${window.location.search}${window.location.hash}`
+  })
+
+  useEffect(() => {
+    if (saveState === null || saveState.phase === 'saving') return undefined
+    const timer = window.setTimeout(() => setSaveState(null), 1600)
     return () => window.clearTimeout(timer)
-  }, [savedId])
+  }, [saveState])
+
+  useEffect(() => {
+    if (item === null) {
+      wasOpen.current = false
+      pushed.current = false
+      closing.current = false
+      return
+    }
+    if (wasOpen.current) return
+    wasOpen.current = true
+    const current = window.history.state
+    const base = typeof current === 'object' && current !== null ? current as Record<string, unknown> : {}
+    window.history.pushState({ ...base, itemModal: true }, '')
+    pushed.current = true
+  }, [item])
+
+  useEffect(() => {
+    if (item === null) return undefined
+    function onPop() {
+      const desired = locationRef.current
+      const here = `${window.location.pathname}${window.location.search}${window.location.hash}`
+      if (here !== desired) {
+        const current = window.history.state
+        const base = typeof current === 'object' && current !== null ? current as Record<string, unknown> : {}
+        window.history.replaceState({ ...base, itemModal: false }, '', desired)
+      }
+      if (closing.current) {
+        closing.current = false
+        wasOpen.current = false
+        return
+      }
+      pushed.current = false
+      wasOpen.current = false
+      onClose()
+    }
+    window.addEventListener('popstate', onPop, true)
+    return () => window.removeEventListener('popstate', onPop, true)
+  }, [item, onClose])
 
   useEffect(() => {
     if (item === null) return undefined
@@ -193,11 +239,29 @@ export function ItemModal({ item, items, listId, onClose, onOpen, onSave, onOpen
     return () => window.removeEventListener('keydown', onKey)
   }, [item, next, onOpen, previous, rateFor])
 
+  function dismiss() {
+    if (closing.current) return
+    const state = window.history.state
+    const modal = typeof state === 'object' && state !== null && (state as { itemModal?: unknown }).itemModal === true
+    if (modal && pushed.current) {
+      closing.current = true
+      pushed.current = false
+      onClose()
+      window.history.back()
+      return
+    }
+    onClose()
+  }
+
   function save(patch: ItemPatch) {
     if (item === null || readOnly) return
     const id = item.id
-    setSavedId(id)
-    void onSave(item, patch).catch(() => setSavedId((current) => current === id ? null : current))
+    setSaveState({ id, phase: 'saving' })
+    void Promise.resolve(onSave(item, patch)).then(() => {
+      setSaveState((current) => current?.id === id ? { id, phase: 'saved' } : current)
+    }).catch(() => {
+      setSaveState((current) => current?.id === id ? { id, phase: 'error' } : current)
+    })
   }
 
   const finished = shown(item?.extra['date finished'])
@@ -205,8 +269,9 @@ export function ItemModal({ item, items, listId, onClose, onOpen, onSave, onOpen
   const ratingOpen = item !== null && rateFor === item.id
 
   return (
-    <Dialog open={item !== null} onOpenChange={(open) => { if (!open) onClose() }}>
+    <Dialog open={item !== null} onOpenChange={(open) => { if (!open) dismiss() }}>
       <DialogContent
+        showCloseButton={false}
         theme={theme}
         className="item-modal gap-0 border-(--border) bg-(--bg) p-0 text-(--ink)"
         onCloseAutoFocus={(event) => event.preventDefault()}
@@ -221,26 +286,32 @@ export function ItemModal({ item, items, listId, onClose, onOpen, onSave, onOpen
             <div className="shrink-0 bg-(--surface) p-4 md:overflow-y-auto">
               <PosterImage alt="" byline={item.creator ?? (item.year === null ? '' : String(item.year))} className="mx-auto w-full max-w-56 md:max-w-none" kind={LIST_KIND[item.listId]} src={thumbnailUrl(item.poster, 'w500')} title={displayTitle(item.title, item.year)} priority />
             </div>
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 pr-12 md:p-5 md:pr-12">
+            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 md:p-5 md:pr-12">
               <div className="min-w-0">
-                <div className="flex items-start gap-1">
+                <div className="flex items-start gap-2">
                   <DialogTitle className="min-w-0 flex-1 font-(--font-display) text-2xl leading-tight">{displayTitle(item.title, item.year)}</DialogTitle>
                   {readOnly ? (
                     item.favourite ? (
-                      <span aria-label="Favourite" className="inline-flex size-11 shrink-0 items-center justify-center">
+                      <span aria-label="Favourite" className="inline-flex size-9 shrink-0 items-center justify-center">
                         <Heart aria-hidden="true" className="size-5 fill-(--accent) text-(--accent)" />
                       </span>
                     ) : null
                   ) : (
-                    <button type="button" aria-label="Favourite" aria-pressed={item.favourite} className="inline-flex size-11 shrink-0 items-center justify-center" onClick={() => save({ favourite: !item.favourite })}>
-                      <Heart aria-hidden="true" className={`size-5 ${item.favourite ? 'fill-(--accent) text-(--accent)' : 'text-(--ink-muted)'}`} />
-                    </button>
+                    <div className="flex h-9 shrink-0 items-center gap-1">
+                      <p aria-live="polite" className="flex h-5 w-24 items-center justify-end gap-0.5 text-xs whitespace-nowrap">
+                        {saveState?.id === item.id && saveState.phase === 'saving' ? <span className="text-(--ink-muted)">Saving…</span> : null}
+                        {saveState?.id === item.id && saveState.phase === 'saved' ? <span className="inline-flex items-center gap-0.5 text-(--accent)"><Check aria-hidden="true" className="size-3" />Saved</span> : null}
+                        {saveState?.id === item.id && saveState.phase === 'error' ? <span className="text-(--ink)">Couldn't save</span> : null}
+                      </p>
+                      <button type="button" aria-label="Favourite" aria-pressed={item.favourite} className="inline-flex size-9 shrink-0 items-center justify-center" onClick={() => save({ favourite: !item.favourite })}>
+                        <Heart aria-hidden="true" className={`size-5 ${item.favourite ? 'fill-(--accent) text-(--accent)' : 'text-(--ink-muted)'}`} />
+                      </button>
+                    </div>
                   )}
                 </div>
                 <DialogDescription className="sr-only">{displayTitle(item.title, item.year)}</DialogDescription>
                 <div className="mt-2"><StatusBadge listId={listId} size="sm" status={item.status} /></div>
                 {item.dateAdded === null ? null : <p className="mt-1 text-sm text-(--ink-muted)">{addedLine(item.dateAdded)}</p>}
-                {!readOnly && savedId === item.id ? <p aria-live="polite" className="mt-1 inline-flex items-center gap-1 text-sm text-(--accent)"><Check aria-hidden="true" className="size-4" />Saved</p> : null}
                 {onOpenInList ? <button type="button" className="mt-2 min-h-11 text-sm underline" onClick={onOpenInList}>Open in list</button> : null}
               </div>
               {shown(item.why) === null ? null : <TextBlock label="About">{item.why}</TextBlock>}
@@ -278,19 +349,30 @@ export function ItemModal({ item, items, listId, onClose, onOpen, onSave, onOpen
               {readOnly ? <StatusBadge listId={listId} size="lg" status={item.status} /> : <StatusMenu key={`${item.id}-status`} listId={listId} status={item.status} onPick={(status) => save({ status })} />}
             </div>
             </div>
-            <div className="flex shrink-0 items-center justify-between gap-2 border-t border-(--border) bg-(--bg) px-4 py-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-              <button type="button" aria-keyshortcuts="ArrowLeft" aria-label={previous === undefined ? 'Previous' : `Previous: ${displayTitle(previous.title, previous.year)}`} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-(--border) px-2 disabled:opacity-30" disabled={previous === undefined} onClick={() => { if (previous !== undefined) onOpen(previous) }}>
-                <ChevronLeft aria-hidden="true" className="size-5" />
-                <span className="sr-only md:not-sr-only">Previous</span>
-              </button>
-              {items.length > 1 && index >= 0 ? <p aria-live="polite" className="text-sm text-(--ink-muted)">{index + 1} of {items.length}</p> : <span />}
-              <button type="button" aria-keyshortcuts="ArrowRight" aria-label={next === undefined ? 'Next' : `Next: ${displayTitle(next.title, next.year)}`} className="inline-flex min-h-11 items-center gap-1 rounded-full border border-(--border) px-2 disabled:opacity-30" disabled={next === undefined} onClick={() => { if (next !== undefined) onOpen(next) }}>
-                <span className="sr-only md:not-sr-only">Next</span>
-                <ChevronRight aria-hidden="true" className="size-5" />
+            <div className="flex shrink-0 items-center justify-between gap-2 border-t border-(--border) bg-(--bg) px-3 py-1 pb-[max(0.25rem,env(safe-area-inset-bottom))]">
+              <div className="flex items-center gap-1">
+                {items.length > 1 && index >= 0 ? (
+                  <>
+                    <button type="button" aria-keyshortcuts="ArrowLeft" aria-label={previous === undefined ? 'Previous' : `Previous: ${displayTitle(previous.title, previous.year)}`} className="inline-flex size-9 items-center justify-center rounded-md border border-(--border) disabled:opacity-30" disabled={previous === undefined} onClick={() => { if (previous !== undefined) onOpen(previous) }}>
+                      <ChevronLeft aria-hidden="true" className="size-4" />
+                    </button>
+                    <p aria-live="polite" className="min-w-10 text-center text-xs tabular-nums text-(--ink-muted)">{index + 1} / {items.length}</p>
+                    <button type="button" aria-keyshortcuts="ArrowRight" aria-label={next === undefined ? 'Next' : `Next: ${displayTitle(next.title, next.year)}`} className="inline-flex size-9 items-center justify-center rounded-md border border-(--border) disabled:opacity-30" disabled={next === undefined} onClick={() => { if (next !== undefined) onOpen(next) }}>
+                      <ChevronRight aria-hidden="true" className="size-4" />
+                    </button>
+                  </>
+                ) : null}
+              </div>
+              <button type="button" aria-label="Close" className="inline-flex h-9 items-center gap-1 rounded-md px-2 text-sm" onClick={dismiss}>
+                <X aria-hidden="true" className="size-4" />
+                Close
               </button>
             </div>
           </div>
         )}
+        <DialogClose aria-label="Close" className="absolute top-3 right-3 hidden size-9 items-center justify-center rounded-md text-(--ink) md:inline-flex">
+          <X aria-hidden="true" className="size-4" />
+        </DialogClose>
         {item === null ? null : (
           <RateDialog
             open={ratingOpen}

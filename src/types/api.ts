@@ -117,7 +117,6 @@ export interface CreateItemRequest {
   imdbRating?: number | null
   platform?: string | null
   favourite?: boolean
-  force?: boolean
 }
 
 export interface CreateItemResult {

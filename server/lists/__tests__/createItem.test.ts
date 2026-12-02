@@ -66,15 +66,26 @@ describe('createItem', () => {
     if (result.outcome === 'created') expect(result.item.extra.author).toBe('Frank Herbert')
   })
 
-  it('rejects a duplicate title until force is set', async () => {
+  it('rejects a duplicate title', async () => {
     const sheet = memory([['Title', 'Status', 'Updated at', 'Date added'], ['Heat', 'Want to', '', '']])
-    const blocked = await createItem(sheet, { tab: 'movies', title: 'HEAT', status: 'Want to', description: 'A heist.' }, now)
+    const blocked = await createItem(sheet, { tab: 'movies', title: 'HEAT', year: 1995, status: 'Want to', description: 'A heist.' }, now)
     expect(blocked.outcome).toBe('conflict')
     expect(sheet.appended).toEqual([])
-    const forced = await createItem(sheet, { tab: 'movies', title: 'Heat', status: 'Want to', description: 'A heist.', force: true }, now)
-    expect(forced.outcome).toBe('created')
-    expect(sheet.rows).toHaveLength(3)
+    const again = await createItem(sheet, { tab: 'movies', title: 'Heat', year: 1995, status: 'Want to', description: 'A heist.' }, now)
+    expect(again.outcome).toBe('conflict')
+    expect(sheet.rows).toHaveLength(2)
     expect(sheet.rows[0]).toEqual(['Title', 'Status', 'Updated at', 'Date added'])
+  })
+
+  it('rejects an empty title, year, or about note', async () => {
+    const sheet = memory([['Title', 'Status']])
+    const missingYear = await createItem(sheet, { tab: 'movies', title: 'Heat', status: 'Want to', description: 'A heist.' }, now)
+    const missingAbout = await createItem(sheet, { tab: 'movies', title: 'Heat', year: 1995, status: 'Want to', description: '   ' }, now)
+    const missingTitle = await createItem(sheet, { tab: 'movies', title: '   ', year: 1995, status: 'Want to', description: 'A heist.' }, now)
+    expect(missingYear.outcome).toBe('invalid')
+    expect(missingAbout.outcome).toBe('invalid')
+    expect(missingTitle.outcome).toBe('invalid')
+    expect(sheet.appended).toEqual([])
   })
 
   it('rejects a status that list does not use', async () => {

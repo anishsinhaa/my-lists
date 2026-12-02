@@ -34,7 +34,7 @@ No key. Set `OPEN_LIBRARY_CONTACT` (used in the User-Agent). Jikan supplies MyAn
 
 ## 6. Gemini (Phase 2)
 
-aistudio.google.com > Get API key > `GEMINI_API_KEY`. Confirm the current free-tier model id in AI Studio before setting `GEMINI_MODEL`.
+aistudio.google.com > Get API key > `GEMINI_API_KEY`. The default model is `gemini-3.5-flash-lite`. Set `GEMINI_MODEL` only to override it.
 
 ## 7. Vercel (later)
 

@@ -74,6 +74,13 @@ function yearOf(value: string): number | null | undefined {
   return year
 }
 
+function missingLine(form: FormState): string | null {
+  if (form.title.trim().length === 0) return 'Add a title to save.'
+  if (typeof yearOf(form.year) !== 'number') return 'Add the year to save.'
+  if (form.description.trim().length === 0) return 'Add the About note to save.'
+  return null
+}
+
 function ratingOf(value: string): number | null | undefined {
   const trimmed = value.trim()
   if (trimmed.length === 0) return null
@@ -100,7 +107,6 @@ export function AddItemModal({ listId, onClose }: { listId?: MainTabId; onClose:
   const [form, setForm] = useState<FormState | null>(null)
   const [warning, setWarning] = useState<string | null>(null)
   const [already, setAlready] = useState(false)
-  const [force, setForce] = useState(false)
   const [finding, setFinding] = useState(false)
   const [saving, setSaving] = useState(false)
   const busy = finding || saving
@@ -114,7 +120,6 @@ export function AddItemModal({ listId, onClose }: { listId?: MainTabId; onClose:
       setForm(formFromDraft(result.draft))
       setWarning(result.warning ?? null)
       setAlready(result.alreadyInList)
-      setForce(false)
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not look that up')
     } finally {
@@ -123,19 +128,12 @@ export function AddItemModal({ listId, onClose }: { listId?: MainTabId; onClose:
   }
 
   async function save() {
-    if (form === null || busy) return
+    if (form === null || busy || already || missingLine(form) !== null) return
     const title = form.title.trim()
-    if (title.length === 0) {
-      toast.error('Add a title first')
-      return
-    }
     const year = yearOf(form.year)
     const myRating = ratingOf(form.myRating)
     const imdbRating = ratingOf(form.imdbRating)
-    if (year === undefined) {
-      toast.error('Enter a four-digit year')
-      return
-    }
+    if (typeof year !== 'number') return
     if (myRating === undefined || imdbRating === undefined) {
       toast.error('Ratings go from 0 to 10')
       return
@@ -156,7 +154,6 @@ export function AddItemModal({ listId, onClose }: { listId?: MainTabId; onClose:
         platform: form.tab === 'games' ? form.platform.trim() || null : null,
         imdbRating,
         myRating,
-        ...(force ? { force: true } : {}),
       })
       const fresh = await fetchLists({ refresh: true })
       queryClient.setQueryData(['lists'], fresh)
@@ -176,6 +173,7 @@ export function AddItemModal({ listId, onClose }: { listId?: MainTabId; onClose:
   }
 
   const labels = form === null ? null : FILTER_CONFIG[form.tab]
+  const gap = form === null ? null : missingLine(form)
   return (
     <Dialog open onOpenChange={(next) => { if (!next && !saving) onClose() }}>
       <DialogContent className="max-h-[min(92dvh,44rem)] overflow-y-auto pb-[max(1.5rem,env(safe-area-inset-bottom))]" showCloseButton>
@@ -200,15 +198,15 @@ export function AddItemModal({ listId, onClose }: { listId?: MainTabId; onClose:
         ) : labels === null ? null : (
           <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void save() }}>
             {warning !== null ? <p className="rounded-md border border-(--border) bg-(--surface-2) p-3 text-sm text-(--ink-muted)" role="status">{warning}</p> : null}
-            {already ? <p className="rounded-md border border-(--brass) bg-(--surface-2) p-3 text-sm" role="status">This title is already on your {TAB_NAME[form.tab]} list.</p> : null}
+            {already ? <p className="rounded-md border border-(--brass) bg-(--surface-2) p-3 text-sm" role="status">Already on your list.</p> : null}
             <div className="grid gap-4 sm:grid-cols-[7rem_minmax(0,1fr)]">
               <PosterImage alt="" byline={form.creator} className="mx-auto w-28 sm:w-full" kind={LIST_KIND[form.tab]} src={thumbnailUrl(form.poster, 'w342')} title={form.title.trim().length === 0 ? 'Untitled' : form.title} />
               <div className="space-y-4">
                 <Field label="Title">
-                  <input className={control} value={form.title} onChange={(event) => { setForm({ ...form, title: event.target.value }); setAlready(false); setForce(false) }} />
+                  <input className={control} value={form.title} onChange={(event) => { setForm({ ...form, title: event.target.value }); setAlready(false) }} />
                 </Field>
                 <Field label="List">
-                  <select aria-label="List" className={control} value={form.tab} onChange={(event) => { setForm(withTab(form, asTab(event.target.value))); setAlready(false); setForce(false) }}>
+                  <select aria-label="List" className={control} value={form.tab} onChange={(event) => { setForm(withTab(form, asTab(event.target.value))); setAlready(false) }}>
                     {MAIN_TAB_IDS.map((id) => <option key={id} value={id}>{TAB_NAME[id]}</option>)}
                   </select>
                 </Field>
@@ -253,15 +251,10 @@ export function AddItemModal({ listId, onClose }: { listId?: MainTabId; onClose:
             <Field label="My notes">
               <textarea aria-label="My notes" className="min-h-20 w-full rounded-md border border-(--border) bg-(--surface) p-3 text-base" value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} />
             </Field>
-            {already ? (
-              <label className="flex min-h-11 items-center gap-2 text-sm">
-                <input checked={force} type="checkbox" onChange={(event) => setForce(event.target.checked)} />
-                Add another copy
-              </label>
-            ) : null}
+            {gap !== null ? <p className="text-xs text-(--ink-muted)">{gap}</p> : null}
             <div className="flex flex-wrap gap-2">
               <button type="button" className="inline-flex min-h-11 items-center rounded-md border border-(--border) px-4 text-sm" disabled={busy} onClick={() => setForm(null)}>Back</button>
-              <button type="submit" className="inline-flex min-h-11 flex-1 items-center justify-center rounded-md border border-[#8c6b3a] bg-[linear-gradient(180deg,#d7b56a,#8d6840)] px-4 text-sm font-medium text-[#1a1208] disabled:opacity-50" disabled={busy || form.title.trim().length === 0}>
+              <button type="submit" className="inline-flex min-h-11 flex-1 items-center justify-center rounded-md border border-[#8c6b3a] bg-[linear-gradient(180deg,#d7b56a,#8d6840)] px-4 text-sm font-medium text-[#1a1208] disabled:opacity-50" disabled={busy || already || gap !== null}>
                 {saving ? 'Saving…' : 'Save to list'}
               </button>
             </div>

@@ -1,11 +1,12 @@
 import { normalizeTitle, stripTrailingYear } from '../../src/lib/normalize.js'
 import { getEnv } from '../config/env.js'
-import { scoreMatch } from './match.js'
 import { fetchJson } from './http.js'
+import { googleBooksCover } from './googleBooks.js'
+import { looseTitleHit } from './loose.js'
+import { scoreMatch } from './match.js'
 import { logSample } from './samples.js'
 import { Throttle } from './throttle.js'
-import { googleBooksCover } from './googleBooks.js'
-import { rating, wants, type PosterLookup, type PosterProvider } from './types.js'
+import { rating, wants, type LooseHit, type PosterLookup, type PosterProvider } from './types.js'
 
 const throttle = new Throttle(1000)
 
@@ -98,5 +99,28 @@ export const openLibrary: PosterProvider = {
       if (value !== undefined) Object.assign(match, { imdbRating: value })
     }
     return match
+  },
+  async loose(query, signal) {
+    const title = stripTrailingYear(query.title)
+    const params = new URLSearchParams({ title, limit: '8', fields: 'title,first_publish_year,cover_i,author_name,ratings_average,ratings_count,subject' })
+    const body = await throttle.run(() => fetchJson(`https://openlibrary.org/search.json?${params.toString()}`, { signal, headers: { 'user-agent': `my-lists (${getEnv().OPEN_LIBRARY_CONTACT})` } }))
+    const docs = Array.isArray((body as { docs?: unknown[] }).docs) ? (body as { docs: unknown[] }).docs : []
+    const candidates = docs.map((entry) => {
+      const row = rowOf(entry)
+      return { title: typeof row.title === 'string' ? row.title : '', year: typeof row.first_publish_year === 'number' ? row.first_publish_year : null, row }
+    })
+    const chosen = looseTitleHit(title, candidates)
+    if (chosen === null || chosen.title.length === 0) return null
+    const hit: LooseHit = { title: chosen.title, year: chosen.year }
+    if (typeof chosen.row.cover_i === 'number') hit.poster = `https://covers.openlibrary.org/b/id/${chosen.row.cover_i}-L.jpg`
+    const authors = Array.isArray(chosen.row.author_name) ? chosen.row.author_name : []
+    if (typeof authors[0] === 'string') hit.creator = authors[0]
+    const subjects = Array.isArray(chosen.row.subject) ? chosen.row.subject.filter((entry): entry is string => typeof entry === 'string' && entry.length > 0).slice(0, 3) : []
+    if (subjects.length > 0) hit.genre = subjects.join(', ')
+    if (typeof chosen.row.ratings_average === 'number' && typeof chosen.row.ratings_count === 'number' && chosen.row.ratings_count >= 3) {
+      const score = rating(chosen.row.ratings_average * 2)
+      if (score !== undefined) hit.imdbRating = score
+    }
+    return hit
   },
 }

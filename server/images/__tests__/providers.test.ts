@@ -224,4 +224,31 @@ describe('providers', () => {
     expect(decodeURIComponent(omdb)).toContain('t=Inception')
     expect(omdb).not.toContain('i=tt')
   })
+
+  it('picks Dune: Part Two as the first loose title that starts with dune', async () => {
+    installEnv()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).includes('/search/movie')) return Response.json({ results: [
+        { id: 1, title: "Jodorowsky's Dune", release_date: '2013-01-01', poster_path: '/jodo.jpg' },
+        { id: 2, title: 'Dune: Part Two', release_date: '2024-03-01', poster_path: '/dune.jpg' },
+        { id: 3, title: 'Dune', release_date: '2021-10-22', poster_path: '/dune1.jpg' },
+      ] })
+      if (String(url).includes('/movie/2')) return Response.json({
+        genres: [{ name: 'Science Fiction' }],
+        credits: { crew: [{ job: 'Director', name: 'Denis Villeneuve' }] },
+        belongs_to_collection: { name: 'Dune Collection' },
+        imdb_id: 'tt15239678',
+      })
+      if (String(url).includes('omdbapi')) return Response.json({ Response: 'True', imdbRating: '8.5' })
+      return Response.json({})
+    }))
+    const loose = await tmdbMovies.loose?.({ title: 'dune 2', year: null, need: ['poster', 'creator', 'franchise', 'imdbRating'] })
+    expect(loose?.title).toBe('Dune: Part Two')
+    expect(loose?.year).toBe(2024)
+    expect(loose?.creator).toBe('Denis Villeneuve')
+    expect(loose?.franchise).toBe('Dune')
+    expect(loose?.genre).toBe('Science Fiction')
+    expect(loose?.poster).toBe('https://image.tmdb.org/t/p/w500/dune.jpg')
+    expect(loose?.imdbRating).toBe(8.5)
+  })
 })

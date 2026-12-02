@@ -1,10 +1,11 @@
 import { stripTrailingYear } from '../../src/lib/normalize.js'
+import { looseTitleHit } from './loose.js'
 import { bestMatch, onlyCandidate, scoreMatch } from './match.js'
 import { authHeaders, fetchJson, omdbKey } from './http.js'
 import { omdbRating } from './omdb.js'
 import { logSample } from './samples.js'
 import { Throttle } from './throttle.js'
-import { wants, type PosterLookup, type PosterMatch, type PosterProvider } from './types.js'
+import { wants, type LooseHit, type PosterLookup, type PosterMatch, type PosterProvider } from './types.js'
 
 const tmdbThrottle = new Throttle(120)
 const omdbThrottle = new Throttle(250)
@@ -110,8 +111,57 @@ async function search(kind: 'movie' | 'tv', query: PosterLookup, signal?: AbortS
   return match
 }
 
-export const tmdbMovies: PosterProvider = { id: 'tmdb', lookup: (query, signal) => search('movie', query, signal) }
-export const tmdbSeries: PosterProvider = { id: 'tmdb', lookup: (query, signal) => search('tv', query, signal) }
+function genreText(details: Record<string, unknown>): string {
+  const genres = Array.isArray(details.genres) ? details.genres : []
+  return genres.map((entry) => text(record(entry).name)).filter((name) => name.length > 0).join(', ')
+}
+
+async function looseSearch(kind: 'movie' | 'tv', query: PosterLookup, signal?: AbortSignal): Promise<LooseHit | null> {
+  const title = stripTrailingYear(query.title)
+  const chosen = looseTitleHit(title, await searchOnce(kind, title, null, signal))
+  if (chosen === null || chosen.title.length === 0) return null
+  const hit: LooseHit = { title: chosen.title, year: chosen.year }
+  const url = posterUrl(chosen.posterPath)
+  if (url !== undefined) hit.poster = url
+  if (chosen.id === 0) return hit
+  try {
+    const append = kind === 'movie' ? 'credits,external_ids' : 'external_ids'
+    const details = record(await tmdbThrottle.run(() => fetchJson(`https://api.themoviedb.org/3/${kind}/${chosen.id}?append_to_response=${append}`, { headers: authHeaders(), signal })))
+    const genres = genreText(details)
+    if (genres.length > 0) hit.genre = genres
+    if (kind === 'movie') {
+      const crew = Array.isArray(record(details.credits).crew) ? record(details.credits).crew as unknown[] : []
+      const director = crew.map(record).find((person) => person.job === 'Director')
+      if (typeof director?.name === 'string') hit.creator = director.name
+      const collection = text(record(details.belongs_to_collection).name).replace(/ collection$/i, '')
+      if (collection.length > 0) hit.franchise = collection
+    } else {
+      const created = Array.isArray(details.created_by) ? details.created_by as unknown[] : []
+      const name = record(created[0]).name
+      if (typeof name === 'string') hit.creator = name
+    }
+    const external = record(details.external_ids)
+    const imdbId = [details.imdb_id, external.imdb_id].find((value): value is string => typeof value === 'string' && value.startsWith('tt'))
+    if (omdbKey().length > 0) {
+      const score = await omdbThrottle.run(() => omdbRating({ imdbId, title: chosen.title, year: chosen.year, type: kind === 'movie' ? 'movie' : 'series' }, signal))
+      if (score !== undefined) hit.imdbRating = score
+    }
+  } catch {
+    return hit
+  }
+  return hit
+}
+
+export const tmdbMovies: PosterProvider = {
+  id: 'tmdb',
+  lookup: (query, signal) => search('movie', query, signal),
+  loose: (query, signal) => looseSearch('movie', query, signal),
+}
+export const tmdbSeries: PosterProvider = {
+  id: 'tmdb',
+  lookup: (query, signal) => search('tv', query, signal),
+  loose: (query, signal) => looseSearch('tv', query, signal),
+}
 
 function prefersMovie(query: PosterLookup): boolean {
   return query.genres?.some((genre) => genre.toLowerCase() === 'movie') === true
@@ -126,5 +176,8 @@ export const tmdbAnime: PosterProvider = {
     if (movie.confidence > tv.confidence) return movie
     if (tv.confidence > movie.confidence) return tv
     return prefersMovie(query) ? movie : tv
+  },
+  async loose(query, signal) {
+    return (await looseSearch('tv', query, signal)) ?? (await looseSearch('movie', query, signal))
   },
 }

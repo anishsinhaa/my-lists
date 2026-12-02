@@ -20,9 +20,20 @@ export interface PosterMatch {
   confidence: number
 }
 
+export interface LooseHit {
+  title: string
+  year: number | null
+  poster?: string
+  creator?: string
+  franchise?: string
+  genre?: string
+  imdbRating?: number
+}
+
 export interface PosterProvider {
   id: 'tmdb' | 'rawg' | 'jikan' | 'openlibrary'
   lookup(query: PosterLookup, signal?: AbortSignal): Promise<PosterMatch | null>
+  loose?(query: PosterLookup, signal?: AbortSignal): Promise<LooseHit | null>
 }
 
 export class ProviderError extends Error {

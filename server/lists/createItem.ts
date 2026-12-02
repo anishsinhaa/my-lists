@@ -23,11 +23,11 @@ const ALLOWED: Record<MainTabId, readonly string[]> = {
 const createSchema = z.object({
   tab: z.enum(TABS),
   title: z.string().trim().min(1).max(300),
-  year: z.number().int().min(1880).max(2100).nullable().optional(),
+  year: z.number().int().min(1880).max(2100),
   genre: z.string().trim().max(300).optional(),
   status: z.string().trim().min(1).max(80),
   myRating: z.number().nullable().optional(),
-  description: z.string().trim().max(4000),
+  description: z.string().trim().min(1).max(4000),
   notes: z.string().trim().max(2000).optional(),
   poster: z.string().trim().max(500).nullable().optional(),
   creator: z.string().trim().max(300).nullable().optional(),
@@ -35,7 +35,6 @@ const createSchema = z.object({
   imdbRating: z.number().nullable().optional(),
   platform: z.string().trim().max(200).nullable().optional(),
   favourite: z.boolean().optional(),
-  force: z.boolean().optional(),
 })
 
 export interface CreateItemInput {
@@ -53,7 +52,6 @@ export interface CreateItemInput {
   imdbRating?: number | null
   platform?: string | null
   favourite?: boolean
-  force?: boolean
 }
 
 export type CreateItemResult =
@@ -144,20 +142,23 @@ export async function createItem(client: SheetsClient, input: CreateItemInput, n
   if (input.myRating != null && !validRating(input.myRating)) return { outcome: 'invalid', detail: 'rating' }
   if (input.imdbRating != null && !validRating(input.imdbRating)) return { outcome: 'invalid', detail: 'rating' }
   const title = input.title.trim()
+  const description = input.description.trim()
   if (title.length === 0) return { outcome: 'invalid', detail: 'title' }
+  if (typeof input.year !== 'number' || !Number.isInteger(input.year) || input.year < 1880 || input.year > 2100) return { outcome: 'invalid', detail: 'year' }
+  if (description.length === 0) return { outcome: 'invalid', detail: 'description' }
   const [batch] = await client.batchGetValues([`'${TAB_NAME[input.tab]}'!A1:AZ3000`])
   const values = batch?.values ?? []
   const header = values[0] ?? []
   const map = buildColumnMap<MainField>(header, MAIN_ALIASES)
   if (map.index.title === undefined || map.index.status === undefined) return { outcome: 'invalid', detail: 'missing_column' }
-  if (input.force !== true && tabHasTitle(values, title)) return { outcome: 'conflict' }
+  if (tabHasTitle(values, title)) return { outcome: 'conflict' }
   const width = headerWidth(header)
   const row: (string | number)[] = Array.from({ length: width }, () => '')
   putText(row, map.index.title, title)
   put(row, map.index.status, status)
   if (typeof input.year === 'number') put(row, map.index.year, input.year)
   putText(row, map.index.genre, input.genre)
-  putText(row, map.index.why, input.description)
+  putText(row, map.index.why, description)
   putText(row, map.index.notes, input.notes)
   putText(row, map.index.poster, sanitizePosterUrl(input.poster))
   putText(row, creatorColumn(input.tab, map), input.creator)

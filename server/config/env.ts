@@ -22,9 +22,9 @@ const schema = z.object({
   VITE_FEATURE_PICKS: z.string().default('true'),
   FEATURE_ADD: z.string().default('true'),
   GEMINI_API_KEY: z.string().default(''),
-  GEMINI_MODEL: z.string().default('gemini-2.5-flash').transform((value) => {
+  GEMINI_MODEL: z.string().default('gemini-3.5-flash-lite').transform((value) => {
     const trimmed = value.trim()
-    return trimmed.length === 0 ? 'gemini-2.5-flash' : trimmed
+    return trimmed.length === 0 ? 'gemini-3.5-flash-lite' : trimmed
   }),
   API_DEV_PORT: z.coerce.number().int().positive().default(3001),
 })

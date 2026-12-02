@@ -7,15 +7,14 @@ export function scoreMatch(wanted: PosterLookup, candidate: { title: string; yea
   const left = normalizeTitle(wanted.title)
   const right = normalizeTitle(candidate.title)
   const compact = left.replaceAll(' ', '')
-  let score = 0
-  if (left.length > 0 && (left === right || compact === right.replaceAll(' ', ''))) score = 0.7
-  else if (left.length > 0 && (right.includes(left) || left.includes(right))) score = 0.45
-  else return 0
+  const exact = left.length > 0 && (left === right || compact === right.replaceAll(' ', ''))
+  if (!exact && !(left.length > 0 && (right.includes(left) || left.includes(right)))) return 0
+  let score = exact ? 0.7 : 0.45
   if (wanted.year !== null && candidate.year !== null) {
     const diff = Math.abs(wanted.year - candidate.year)
     if (diff === 0) score += 0.3
-    else if (diff === 1) score += 0.15
-    else score -= 0.3
+    else if (diff === 1 && exact) score += 0.15
+    else if (diff !== 1) score -= 0.3
   }
   return Math.max(0, Math.min(1, score))
 }

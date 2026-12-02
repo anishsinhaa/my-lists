@@ -6,6 +6,7 @@ export interface PosterLookup {
   year: number | null
   author?: string
   isbn?: string
+  genres?: readonly string[]
   need: EnrichField[]
 }
 

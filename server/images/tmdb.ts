@@ -1,5 +1,5 @@
 import { stripTrailingYear } from '../../src/lib/normalize.js'
-import { bestMatch, onlyCandidate } from './match.js'
+import { bestMatch, onlyCandidate, scoreMatch } from './match.js'
 import { authHeaders, fetchJson, omdbKey } from './http.js'
 import { omdbRating } from './omdb.js'
 import { logSample } from './samples.js'
@@ -26,9 +26,22 @@ function posterUrl(path: string): string | undefined {
 
 interface Candidate {
   title: string
+  originalTitle: string
   year: number | null
   id: number
   posterPath: string
+}
+
+function text(value: unknown): string {
+  return typeof value === 'string' ? value : ''
+}
+
+function withBestTitle(wanted: PosterLookup, candidates: Candidate[]): Candidate[] {
+  return candidates.map((candidate) => {
+    if (candidate.originalTitle.length === 0) return candidate
+    const originalScore = scoreMatch(wanted, { title: candidate.originalTitle, year: candidate.year })
+    return originalScore > scoreMatch(wanted, candidate) ? { ...candidate, title: candidate.originalTitle } : candidate
+  })
 }
 
 async function searchOnce(kind: 'movie' | 'tv', title: string, year: number | null, signal?: AbortSignal): Promise<Candidate[]> {
@@ -40,11 +53,13 @@ async function searchOnce(kind: 'movie' | 'tv', title: string, year: number | nu
   return results.map((entry) => {
     const row = record(entry)
     const name = kind === 'movie' ? row.title : row.name
+    const original = kind === 'movie' ? row.original_title : row.original_name
     return {
-      title: typeof name === 'string' ? name : '',
+      title: text(name),
+      originalTitle: text(original),
       year: yearOf(kind === 'movie' ? row.release_date : row.first_air_date),
       id: typeof row.id === 'number' ? row.id : 0,
-      posterPath: typeof row.poster_path === 'string' ? row.poster_path : '',
+      posterPath: text(row.poster_path),
     }
   })
 }
@@ -52,10 +67,10 @@ async function searchOnce(kind: 'movie' | 'tv', title: string, year: number | nu
 async function search(kind: 'movie' | 'tv', query: PosterLookup, signal?: AbortSignal): Promise<PosterMatch | null> {
   const title = stripTrailingYear(query.title)
   const wanted = { ...query, title }
-  let candidates = await searchOnce(kind, title, query.year, signal)
+  let candidates = withBestTitle(wanted, await searchOnce(kind, title, query.year, signal))
   let chosen = bestMatch(wanted, candidates) ?? onlyCandidate(wanted, candidates)
   if (chosen === null && query.year !== null) {
-    candidates = await searchOnce(kind, title, null, signal)
+    candidates = withBestTitle(wanted, await searchOnce(kind, title, null, signal))
     chosen = bestMatch(wanted, candidates) ?? onlyCandidate(wanted, candidates)
   }
   if (chosen === null) return null
@@ -97,9 +112,18 @@ async function search(kind: 'movie' | 'tv', query: PosterLookup, signal?: AbortS
 export const tmdbMovies: PosterProvider = { id: 'tmdb', lookup: (query, signal) => search('movie', query, signal) }
 export const tmdbSeries: PosterProvider = { id: 'tmdb', lookup: (query, signal) => search('tv', query, signal) }
 
+function prefersMovie(query: PosterLookup): boolean {
+  return query.genres?.some((genre) => genre.toLowerCase() === 'movie') === true
+}
+
 export const tmdbAnime: PosterProvider = {
   id: 'tmdb',
   async lookup(query, signal) {
-    return (await search('tv', query, signal)) ?? (await search('movie', query, signal))
+    const [tv, movie] = await Promise.all([search('tv', query, signal), search('movie', query, signal)])
+    if (tv === null) return movie
+    if (movie === null) return tv
+    if (movie.confidence > tv.confidence) return movie
+    if (tv.confidence > movie.confidence) return tv
+    return prefersMovie(query) ? movie : tv
   },
 }

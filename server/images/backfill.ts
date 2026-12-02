@@ -1,5 +1,5 @@
 import { parseYear } from '../../src/lib/dates.js'
-import { normalizeTitle, sanitizePosterUrl } from '../../src/lib/normalize.js'
+import { normalizeTitle, sanitizePosterUrl, splitGenres } from '../../src/lib/normalize.js'
 import { POSTER_LISTS, TAB_NAME, type ListId } from '../../src/types/lists.js'
 import type { EnrichReportLine } from '../../src/types/settings.js'
 import type { SheetsClient } from '../sheets/client.js'
@@ -34,6 +34,7 @@ interface Job {
   year: number | null
   author?: string
   isbn?: string
+  genres: string[]
   poster: boolean
   rating: boolean
   posterBlank: boolean
@@ -54,12 +55,12 @@ function usesOmdb(tab: ListId): boolean {
   return tab === 'movies' || tab === 'series' || tab === 'anime'
 }
 
-async function lookup(tab: ListId, title: string, year: number | null, author: string | undefined, isbn: string | undefined, need: Array<'poster' | 'imdbRating'>): Promise<{ match: PosterMatch | null; error: 'no match' | 'API error' | null }> {
+async function lookup(tab: ListId, title: string, year: number | null, author: string | undefined, isbn: string | undefined, genres: readonly string[], need: Array<'poster' | 'imdbRating'>): Promise<{ match: PosterMatch | null; error: 'no match' | 'API error' | null }> {
   const provider = providerFor(tab)
   if (provider === null) return { match: null, error: 'no match' }
   for (let attempt = 0; attempt < 2; attempt += 1) {
     try {
-      const match = await provider.lookup({ title, year, author, isbn, need })
+      const match = await provider.lookup({ title, year, author, isbn, genres, need })
       return { match, error: match === null ? 'no match' : null }
     } catch {
       if (attempt === 0) continue
@@ -131,6 +132,7 @@ async function backfillTab(
       year: parseYear(row[map.index.year ?? -1]),
       author: author.length > 0 ? author : undefined,
       isbn: isbnFromExtras(row, map.extras),
+      genres: splitGenres(row[map.index.genre ?? -1]),
       poster,
       rating,
       posterBlank,
@@ -159,7 +161,7 @@ async function backfillTab(
     if (job.rating && (omdb || !usesOmdb(tab))) need.push('imdbRating')
     const result = need.length === 0
       ? { match: null, error: null }
-      : await lookup(tab, job.title, job.year, job.author, job.isbn, need)
+      : await lookup(tab, job.title, job.year, job.author, job.isbn, job.genres, need)
     if (result.error !== null) {
       report.failures.push({ title: job.title, reason: result.error })
       if (job.poster && job.posterBlank) report.posterMissing += 1

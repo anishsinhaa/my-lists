@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { resetEnvCache } from '../../config/env.js'
-import { scoreMatch } from '../match.js'
+import { bestMatch, scoreMatch } from '../match.js'
+import type { PosterLookup } from '../types.js'
 import { ProviderError, RetryableError } from '../types.js'
 import { Throttle } from '../throttle.js'
 import { tmdbAnime, tmdbMovies } from '../tmdb.js'
@@ -37,6 +38,20 @@ describe('scoreMatch', () => {
     expect(scoreMatch({ title: 'The 40-Year-Old Virgin', year: 2005, need: ['poster'] }, { title: 'The 40 Year-Old Virgin', year: 2005 })).toBeGreaterThanOrEqual(0.6)
     expect(scoreMatch({ title: 'YuYu Hakusho', year: 1992, need: ['poster'] }, { title: 'Yu Yu Hakusho', year: 1992 })).toBeGreaterThanOrEqual(0.6)
     expect(scoreMatch({ title: "Baldur's Gate 3", year: 2023, need: ['poster'] }, { title: "Baldur's Gate III", year: 2023 })).toBeGreaterThanOrEqual(0.6)
+    expect(scoreMatch({ title: 'Your Name', year: 2016, need: ['poster'] }, { title: 'Your Name', year: 2017 })).toBeGreaterThanOrEqual(0.6)
+  })
+
+  it('keeps a loose title below the bar unless the year is the same', () => {
+    const wanted: PosterLookup = { title: 'Your Name', year: 2016, need: ['poster'] }
+    const chosen = bestMatch(wanted, [
+      { title: 'Live Up to Your Name', year: 2017, kind: 'tv' },
+      { title: 'Your Name.', year: 2016, kind: 'movie' },
+    ])
+    expect(chosen?.item.title).toBe('Your Name.')
+    expect(bestMatch(wanted, [{ title: 'Live Up to Your Name', year: 2017 }])).toBeNull()
+    expect(scoreMatch(wanted, { title: 'Live Up to Your Name', year: 2017 })).toBeLessThan(0.6)
+    expect(scoreMatch({ ...wanted, year: null }, { title: 'Live Up to Your Name', year: null })).toBeLessThan(0.6)
+    expect(scoreMatch(wanted, { title: 'Live Up to Your Name', year: 2016 })).toBeGreaterThanOrEqual(0.6)
   })
 })
 
@@ -116,6 +131,49 @@ describe('providers', () => {
     expect(urls[0]).toContain('/search/tv')
     expect(urls.findIndex((url) => url.includes('/search/movie'))).toBeGreaterThan(0)
     expect(match?.poster).toBe('https://image.tmdb.org/t/p/w500/yn.jpg')
+  })
+
+  it('picks the movie when a loose TV title is the only television hit', async () => {
+    installEnv()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).includes('/search/tv')) return Response.json({ results: [{ id: 2, name: 'Live Up to Your Name', original_name: '명불허전', first_air_date: '2017-08-12', poster_path: '/drama.jpg' }] })
+      if (String(url).includes('/search/movie')) return Response.json({ results: [{ id: 9, title: 'Your Name.', original_title: '君の名は。', release_date: '2016-08-26', poster_path: '/yn.jpg' }] })
+      return Response.json({})
+    }))
+    const match = await tmdbAnime.lookup({ title: 'Your Name', year: 2016, need: ['poster'] })
+    expect(match?.poster).toBe('https://image.tmdb.org/t/p/w500/yn.jpg')
+    expect(match?.sourceId).toBe('9')
+  })
+
+  it('prefers the movie on a confidence tie when the genres include Movie', async () => {
+    installEnv()
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (String(url).includes('/search/tv')) return Response.json({ results: [{ id: 2, name: 'Your Name', first_air_date: '2016-08-26', poster_path: '/tv.jpg' }] })
+      if (String(url).includes('/search/movie')) return Response.json({ results: [{ id: 9, title: 'Your Name', release_date: '2016-08-26', poster_path: '/movie.jpg' }] })
+      return Response.json({})
+    }))
+    const movie = await tmdbAnime.lookup({ title: 'Your Name', year: 2016, genres: ['Movie'], need: ['poster'] })
+    expect(movie?.poster).toBe('https://image.tmdb.org/t/p/w500/movie.jpg')
+    const series = await tmdbAnime.lookup({ title: 'Your Name', year: 2016, genres: ['Drama'], need: ['poster'] })
+    expect(series?.poster).toBe('https://image.tmdb.org/t/p/w500/tv.jpg')
+  })
+
+  it('uses the original title when it matches better than the display title', async () => {
+    installEnv()
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      results: [
+        { id: 1, title: 'Something Else', original_title: 'Something Else', release_date: '2016-01-01', poster_path: '/no.jpg' },
+        { id: 9, title: 'Kimi no Na wa.', original_title: 'Your Name.', release_date: '2016-08-26', poster_path: '/yn.jpg' },
+      ],
+    })))
+    const match = await tmdbMovies.lookup({ title: 'Your Name', year: 2016, need: ['poster'] })
+    expect(match?.poster).toBe('https://image.tmdb.org/t/p/w500/yn.jpg')
+  })
+
+  it('rejects a loose Jikan title when the year is off by one', async () => {
+    installEnv()
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ data: [{ mal_id: 1, title: 'Live Up to Your Name', year: 2017, images: { jpg: { large_image_url: 'https://img.example/wrong.jpg' } } }] })))
+    expect(await jikan.lookup({ title: 'Your Name', year: 2016, need: ['poster'] })).toBeNull()
   })
 
   it('maps RAWG, Jikan, and Open Library ratings', async () => {

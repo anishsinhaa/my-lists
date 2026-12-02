@@ -1,8 +1,7 @@
 import { z } from 'zod'
 import pLimit from 'p-limit'
 import { parseYear } from '../../src/lib/dates.js'
-import { normalizeTitle } from '../../src/lib/normalize.js'
-import { sanitizePosterUrl } from '../../src/lib/normalize.js'
+import { normalizeTitle, sanitizePosterUrl, splitGenres } from '../../src/lib/normalize.js'
 import { PICKS_IDS, POSTER_LISTS, TAB_NAME, type TabId } from '../../src/types/lists.js'
 import type { EnrichField } from '../../src/types/media.js'
 import type { PosterFillItem, PosterFillResult } from '../../src/types/api.js'
@@ -106,7 +105,8 @@ export async function enrichItems(client: SheetsClient, items: PosterFillItem[],
     const author = creatorIndex === undefined ? undefined : cellText(row[creatorIndex])
     const isbn = isbnFromExtras(row, map.extras)
     try {
-      const match = await limiter(() => provider.lookup({ title: item.title, year: item.year, need: stillEmpty, author: author === undefined || author.length === 0 ? undefined : author, isbn }))
+      const genres = splitGenres(row[map.index.genre ?? -1])
+      const match = await limiter(() => provider.lookup({ title: item.title, year: item.year, need: stillEmpty, author: author === undefined || author.length === 0 ? undefined : author, isbn, genres }))
       prepared.push({ item, titleKey, stillEmpty, match, outcome: match === null ? 'not_found' : 'ok' })
     } catch {
       prepared.push({ item, titleKey, stillEmpty, match: null, outcome: 'provider_error' })

@@ -91,6 +91,8 @@ export interface ItemDraft {
   description: string
   poster: string | null
   imdbRating: number | null
+  myRating: number | null
+  notes: string
   status: string
 }
 

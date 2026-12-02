@@ -61,13 +61,14 @@ describe('aiDraft', () => {
     expect(result.warning).not.toMatch(/Pick the right list/)
   })
 
-  it('asks for a list when auto-detect has no key', async () => {
+  it('looks up movies when auto-detect has no key', async () => {
     vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('offline'))
     const result = await aiDraft(sheet([]), { query: 'Severance' })
     expect(result.draft.tab).toBe('movies')
-    expect(result.draft.creator).toBe('')
-    expect(result.draft.poster).toBeNull()
-    expect(result.warning).toMatch(/Pick the right list/)
+    expect(result.draft.creator).toBe('Michael Mann')
+    expect(result.draft.poster).toBe('https://img.example/heat.jpg')
+    expect(result.draft.year).toBe(1995)
+    expect(result.warning).toMatch(/AI drafting is off/)
   })
 
   it('keeps the model note and reports a title that is already listed', async () => {
@@ -82,10 +83,24 @@ describe('aiDraft', () => {
     expect(result.draft.creator).toBe('Michael Mann')
     expect(result.draft.year).toBe(1995)
     expect(result.draft.tab).toBe('series')
+    expect(result.draft.myRating).toBeNull()
+    expect(result.draft.notes).toBe('')
     const url = String(vi.mocked(fetch).mock.calls[0]?.[0])
     expect(url).toContain('generativelanguage.googleapis.com')
     expect(url).toContain('gemini-2.5-flash')
     expect(url).not.toContain('undefined')
+    const init = vi.mocked(fetch).mock.calls[0]?.[1]
+    const body = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as { generationConfig?: { thinkingConfig?: { thinkingBudget?: number } } }
+    expect(body.generationConfig?.thinkingConfig).toEqual({ thinkingBudget: 0 })
+  })
+
+  it('names the HTTP status when Gemini refuses, without the API key', async () => {
+    env.key = 'test-key'
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('nope', { status: 429 }))
+    const result = await aiDraft(sheet([]), { query: 'Severance', tab: 'series' })
+    expect(result.warning).toMatch(/AI lookup failed \(HTTP 429\)/)
+    expect(result.warning).not.toContain('test-key')
+    expect(result.draft.tab).toBe('series')
   })
 
   it('still returns a draft when the lookup fails', async () => {

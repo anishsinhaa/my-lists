@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
+import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { PosterImage } from '@/components/common/PosterImage'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
@@ -52,9 +53,9 @@ function formFromDraft(draft: ItemDraft): FormState {
     franchise: draft.franchise,
     platform: draft.platform,
     imdbRating: draft.imdbRating === null ? '' : String(draft.imdbRating),
-    myRating: '',
+    myRating: draft.myRating === null ? '' : String(draft.myRating),
     description: draft.description,
-    notes: '',
+    notes: draft.notes,
     poster: draft.poster,
   }
 }
@@ -85,8 +86,8 @@ function ratingOf(value: string): number | null | undefined {
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <label className="block space-y-1 text-sm">
-      <span className="text-xs tracking-wide text-(--ink-muted)">{label}</span>
+    <label className="flex flex-col gap-1.5 text-sm">
+      <span className="text-xs font-medium text-(--ink-muted)">{label}</span>
       {children}
     </label>
   )
@@ -181,32 +182,33 @@ export function AddItemModal({ listId, onClose }: { listId?: MainTabId; onClose:
         <DialogTitle className="font-(--font-display) text-2xl">Add a title</DialogTitle>
         <DialogDescription>{form === null ? 'Name it, then check the details before it goes on a list.' : 'Edit anything before saving.'}</DialogDescription>
         {form === null ? (
-          <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void find() }}>
+          <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void find() }}>
             <Field label="What do you want to add?">
-              <input autoFocus className={control} placeholder="e.g. Severance, Elden Ring, Dune" value={query} onChange={(event) => setQuery(event.target.value)} />
+              <input autoFocus className={control} disabled={finding} placeholder="e.g. dune 2 want to movie, finished severance 9.2, playing elden ring pc" value={query} onChange={(event) => setQuery(event.target.value)} />
             </Field>
             <Field label="List">
-              <select aria-label="List" className={control} value={tabChoice} onChange={(event) => setTabChoice(event.target.value === 'auto' ? 'auto' : asTab(event.target.value))}>
+              <select aria-label="List" className={control} disabled={finding} value={tabChoice} onChange={(event) => setTabChoice(event.target.value === 'auto' ? 'auto' : asTab(event.target.value))}>
                 <option value="auto">Auto</option>
                 {MAIN_TAB_IDS.map((id) => <option key={id} value={id}>{TAB_NAME[id]}</option>)}
               </select>
             </Field>
-            <button type="submit" className="inline-flex min-h-11 w-full items-center justify-center rounded-md border border-[#8c6b3a] bg-[linear-gradient(180deg,#d7b56a,#8d6840)] px-4 text-sm font-medium text-[#1a1208] disabled:opacity-50" disabled={busy || query.trim().length === 0}>
-              {finding ? 'Finding…' : 'Find & fill'}
+            <button type="submit" className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-md border border-[#8c6b3a] bg-[linear-gradient(180deg,#d7b56a,#8d6840)] px-4 text-sm font-medium text-[#1a1208] disabled:opacity-50" disabled={busy || query.trim().length === 0}>
+              {finding ? <><Loader2 aria-hidden="true" className="size-4 animate-spin" /> Looking up details…</> : 'Find & fill'}
             </button>
+            {finding ? <p className="text-xs text-(--ink-muted)" role="status">Looking up details…</p> : null}
           </form>
         ) : labels === null ? null : (
-          <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); void save() }}>
+          <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); void save() }}>
             {warning !== null ? <p className="rounded-md border border-(--border) bg-(--surface-2) p-3 text-sm text-(--ink-muted)" role="status">{warning}</p> : null}
             {already ? <p className="rounded-md border border-(--brass) bg-(--surface-2) p-3 text-sm" role="status">This title is already on your {TAB_NAME[form.tab]} list.</p> : null}
-            <div className="grid gap-3 sm:grid-cols-[7rem_minmax(0,1fr)]">
+            <div className="grid gap-4 sm:grid-cols-[7rem_minmax(0,1fr)]">
               <PosterImage alt="" byline={form.creator} className="mx-auto w-28 sm:w-full" kind={LIST_KIND[form.tab]} src={thumbnailUrl(form.poster, 'w342')} title={form.title.trim().length === 0 ? 'Untitled' : form.title} />
-              <div className="space-y-3">
+              <div className="space-y-4">
                 <Field label="Title">
-                  <input className={control} value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} />
+                  <input className={control} value={form.title} onChange={(event) => { setForm({ ...form, title: event.target.value }); setAlready(false); setForce(false) }} />
                 </Field>
                 <Field label="List">
-                  <select aria-label="List" className={control} value={form.tab} onChange={(event) => setForm(withTab(form, asTab(event.target.value)))}>
+                  <select aria-label="List" className={control} value={form.tab} onChange={(event) => { setForm(withTab(form, asTab(event.target.value))); setAlready(false); setForce(false) }}>
                     {MAIN_TAB_IDS.map((id) => <option key={id} value={id}>{TAB_NAME[id]}</option>)}
                   </select>
                 </Field>
@@ -218,7 +220,7 @@ export function AddItemModal({ listId, onClose }: { listId?: MainTabId; onClose:
                 </Field>
               </div>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Year">
                 <input className={control} inputMode="numeric" value={form.year} onChange={(event) => setForm({ ...form, year: event.target.value })} />
               </Field>
@@ -228,14 +230,16 @@ export function AddItemModal({ listId, onClose }: { listId?: MainTabId; onClose:
               <Field label={labels.creatorLabel}>
                 <input className={control} value={form.creator} onChange={(event) => setForm({ ...form, creator: event.target.value })} />
               </Field>
-              {form.tab === 'games' ? (
-                <Field label="Platform">
-                  <input className={control} value={form.platform} onChange={(event) => setForm({ ...form, platform: event.target.value })} />
-                </Field>
-              ) : null}
               <Field label={labels.franchiseLabel}>
                 <input className={control} value={form.franchise} onChange={(event) => setForm({ ...form, franchise: event.target.value })} />
               </Field>
+              {form.tab === 'games' ? (
+                <div className="sm:col-span-2">
+                  <Field label="Platform">
+                    <input className={control} value={form.platform} onChange={(event) => setForm({ ...form, platform: event.target.value })} />
+                  </Field>
+                </div>
+              ) : null}
               <Field label={`${externalRatingLabel(form.tab)} rating`}>
                 <input className={control} inputMode="decimal" value={form.imdbRating} onChange={(event) => setForm({ ...form, imdbRating: event.target.value })} />
               </Field>
